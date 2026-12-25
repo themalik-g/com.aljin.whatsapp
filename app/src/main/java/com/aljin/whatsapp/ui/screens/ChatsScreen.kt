@@ -30,6 +30,7 @@ import java.util.*
 @Composable
 fun ChatsScreen(
     chats: List<ChatEntity>,
+    groupsOnly: Boolean,
     bridgeState: BridgeConnectionState,
     batteryIgnored: Boolean,
     onOpenChat: (String) -> Unit,
@@ -39,10 +40,11 @@ fun ChatsScreen(
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    var filterTab by remember { mutableIntStateOf(0) } // 0=All, 1=Unread, 2=Groups
+    var filterTab by remember(groupsOnly) { mutableIntStateOf(0) } // 0=All, 1=Unread, 2=Groups
+    var showArchived by remember { mutableStateOf(false) }
     var showNewChatDialog by remember { mutableStateOf(false) }
 
-    val filtered = remember(chats, searchQuery, filterTab) {
+    val filtered = remember(chats, searchQuery, filterTab, groupsOnly, showArchived) {
         chats.filter { c ->
             val matchesQuery = searchQuery.isBlank() ||
                 c.name.contains(searchQuery, ignoreCase = true) ||
@@ -53,55 +55,39 @@ fun ChatsScreen(
                 2 -> c.isGroup
                 else -> true
             }
-            matchesQuery && matchesTab
+            matchesQuery && matchesTab && (!groupsOnly || c.isGroup) && (searchQuery.isNotBlank() || c.archived == showArchived)
         }
     }
 
     Scaffold(
         containerColor = WaColors.Bg,
         topBar = {
+            var menuOpen by remember { mutableStateOf(false) }
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaColors.Surface),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaColors.Bg),
                 title = {
-                    if (searching) {
-                        TextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("Search chats…") },
-                            singleLine = true,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else {
-                        Column {
-                            Text("Al-Jin WhatsApp", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = WaColors.TextPrimary)
-                            val subtitle = when (bridgeState.connection) {
-                                "open" -> "Online · +${bridgeState.number ?: "Linked"}"
-                                "connecting" -> "Connecting…"
-                                else -> "Local Engine (${bridgeState.connection})"
-                            }
-                            Text(subtitle, fontSize = 11.sp, color = if (bridgeState.connection == "open") WaColors.Emerald else WaColors.TextSecondary)
+                    Column {
+                        Text(if (groupsOnly) "Groups" else "Jin 🧞", fontWeight = FontWeight.Bold, fontSize = 22.sp, color = WaColors.TextPrimary)
+                        if (bridgeState.connection != "open") {
+                            Text("Connecting…", fontSize = 12.sp, color = WaColors.TextSecondary)
                         }
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
-                        searching = !searching
-                        if (!searching) searchQuery = ""
-                    }) {
-                        Icon(if (searching) Icons.Default.Close else Icons.Default.Search, null, tint = WaColors.TextPrimary)
-                    }
-                    bridgeState.jid?.let { selfJid ->
-                        val normalized = selfJid.substringBefore(":") + "@s.whatsapp.net"
-                        IconButton(onClick = { onStartNewChat(normalized) }) {
-                            Icon(Icons.Default.Person, contentDescription = "Self Chat", tint = WaColors.Emerald)
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Default.MoreVert, "More options", tint = WaColors.TextPrimary)
                         }
-                    }
-                    IconButton(onClick = onOpenShell) {
-                        Icon(Icons.Default.Terminal, contentDescription = "Shell", tint = WaColors.TextPrimary)
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(text = { Text("New chat") }, onClick = { menuOpen = false; showNewChatDialog = true })
+                            bridgeState.jid?.let { self ->
+                                DropdownMenuItem(text = { Text("Message yourself") }, onClick = {
+                                    menuOpen = false
+                                    onStartNewChat(self.substringBefore(":").substringBefore("@") + "@s.whatsapp.net")
+                                })
+                            }
+                            DropdownMenuItem(text = { Text("Shell") }, onClick = { menuOpen = false; onOpenShell() })
+                        }
                     }
                 }
             )
@@ -146,22 +132,48 @@ fun ChatsScreen(
                 }
             }
 
+            TextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search") },
+                leadingIcon = { Icon(Icons.Default.Search, null) },
+                singleLine = true,
+                shape = CircleShape,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = WaColors.BubbleIn,
+                    unfocusedContainerColor = WaColors.BubbleIn,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                ),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("All", "Unread", "Groups").forEachIndexed { idx, label ->
+                (if (groupsOnly) listOf("All", "Unread") else listOf("All", "Unread", "Groups")).forEachIndexed { idx, label ->
                     FilterChip(
                         selected = filterTab == idx,
                         onClick = { filterTab = idx },
                         label = { Text(label) },
+                        shape = CircleShape,
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = WaColors.Emerald.copy(alpha = 0.25f),
+                            selectedContainerColor = WaColors.EmeraldDark,
                             selectedLabelColor = WaColors.Emerald
                         )
                     )
+                }
+            }
+
+            val archivedCount = chats.count { it.archived && (!groupsOnly || it.isGroup) }
+            if (archivedCount > 0 || showArchived) {
+                TextButton(onClick = { showArchived = !showArchived }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Icon(Icons.Default.Archive, null, tint = WaColors.TextSecondary)
+                    Spacer(Modifier.width(16.dp))
+                    Text(if (showArchived) "Back to chats" else "Archived ($archivedCount)", color = WaColors.TextPrimary)
                 }
             }
 
@@ -238,18 +250,13 @@ private fun ChatRow(chat: ChatEntity, onClick: () -> Unit) {
             modifier = Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .background(if (chat.isGroup) WaColors.EmeraldDark else WaColors.SurfaceVariant),
+                .background(if (chat.isGroup) WaColors.SurfaceVariant else WaColors.SurfaceVariant),
             contentAlignment = Alignment.Center
         ) {
             if (chat.isGroup) {
                 Icon(Icons.Default.Group, null, tint = WaColors.TextPrimary)
             } else {
-                Text(
-                    text = chat.name.take(2).uppercase(),
-                    color = WaColors.TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
+                Icon(Icons.Default.Person, null, tint = WaColors.TextSecondary, modifier = Modifier.size(30.dp))
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -282,6 +289,10 @@ private fun ChatRow(chat: ChatEntity, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                if (chat.pinned) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Default.PushPin, "Pinned", tint = WaColors.TextSecondary, modifier = Modifier.size(16.dp))
+                }
                 if (chat.unreadCount > 0) {
                     Spacer(Modifier.width(8.dp))
                     Box(
@@ -293,7 +304,7 @@ private fun ChatRow(chat: ChatEntity, onClick: () -> Unit) {
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = chat.unreadCount.toString(),
+                            text = if (chat.unreadCount > 99) "99+" else chat.unreadCount.toString(),
                             color = Color.Black,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
@@ -306,6 +317,11 @@ private fun ChatRow(chat: ChatEntity, onClick: () -> Unit) {
 }
 
 private fun formatChatTime(ms: Long): String {
-    val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
-    return sdf.format(Date(ms))
+    val day = SimpleDateFormat("yyyyMMdd", Locale.US)
+    val pattern = when (day.format(Date(ms))) {
+        day.format(Date()) -> "HH:mm"
+        day.format(Date(System.currentTimeMillis() - 86_400_000L)) -> return "Yesterday"
+        else -> "dd/MM/yy"
+    }
+    return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(ms))
 }

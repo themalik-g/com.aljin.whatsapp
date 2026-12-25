@@ -152,7 +152,7 @@ class AlJinForegroundService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setSmallIcon(com.aljin.whatsapp.R.drawable.ic_stat_genie)
             .setContentTitle(title)
             .setContentText(text)
             .setOngoing(true)

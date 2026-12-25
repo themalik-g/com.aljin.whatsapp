@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aljin.whatsapp.shizuku.ShizukuUiState
 import com.aljin.whatsapp.ui.theme.WaColors
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,7 +42,8 @@ fun TerminalScreen(
     onClearShell: () -> Unit,
     onClearLogs: () -> Unit,
     onRestartBot: () -> Unit,
-    onRunShizukuCmd: (String, (String) -> Unit) -> Unit
+    onRunShizukuCmd: (String, (String) -> Unit) -> Unit,
+    onBack: () -> Unit
 ) {
     var tabIdx by remember { mutableIntStateOf(0) } // 0 = Termux Shell, 1 = Bot Console
     var cmdInput by remember { mutableStateOf("") }
@@ -58,7 +60,12 @@ fun TerminalScreen(
         containerColor = Color(0xFF070C10),
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaColors.Surface),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaColors.Bg),
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = WaColors.TextPrimary)
+                    }
+                },
                 title = {
                     Column {
                         Text("Al-Jin Shell", color = WaColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)

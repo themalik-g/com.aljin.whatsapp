@@ -46,8 +46,8 @@ fun BotControlScreen(
         containerColor = WaColors.Bg,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaColors.Surface),
-                title = { Text("Al-Jin Bot & System", color = WaColors.TextPrimary, fontWeight = FontWeight.Bold) }
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaColors.Bg),
+                title = { Text("Jin 🧞", color = WaColors.TextPrimary, fontWeight = FontWeight.Bold) }
             )
         }
     ) { padding ->

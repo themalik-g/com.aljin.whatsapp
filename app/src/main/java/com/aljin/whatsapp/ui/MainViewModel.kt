@@ -112,6 +112,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     if (idx >= 0 && c.moveToFirst()) fileName = c.getString(idx)
                 }
+                val size = cr.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: 0L
+                if (size > 50L * 1024 * 1024) throw Exception("File is larger than 50 MB")
                 val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("Cannot read file")
                 val res = bridge.sendMedia(jid, mediaType, bytes, mime, fileName, caption, viewOnce)
                 if (res.isFailure) {

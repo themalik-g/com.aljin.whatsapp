@@ -1,6 +1,8 @@
 package com.aljin.whatsapp.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,12 +34,13 @@ fun UpdatesScreen(
     onToggleLurk: (Boolean) -> Unit,
     onDownloadStatus: (StatusEntity) -> Unit
 ) {
+    val recent = statuses.filter { System.currentTimeMillis() - it.timestamp < 86_400_000L }
     Scaffold(
         containerColor = WaColors.Bg,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaColors.Surface),
-                title = { Text("Updates & Status", color = WaColors.TextPrimary, fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaColors.Bg),
+                title = { Text("Updates", color = WaColors.TextPrimary, fontWeight = FontWeight.Bold) },
                 actions = {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 12.dp)) {
                         Text("Lurk", color = WaColors.TextSecondary, fontSize = 12.sp)
@@ -48,7 +51,7 @@ fun UpdatesScreen(
             )
         }
     ) { padding ->
-        if (statuses.isEmpty()) {
+        if (recent.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -75,14 +78,22 @@ fun UpdatesScreen(
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(statuses, key = { it.id }) { st ->
+                items(recent, key = { it.id }) { st ->
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = WaColors.Surface),
+                        colors = CardDefaults.cardColors(containerColor = WaColors.Bg),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier.size(48.dp).border(2.dp, WaColors.Emerald, CircleShape).padding(5.dp)
+                                        .clip(CircleShape).background(WaColors.SurfaceVariant),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(st.senderName.take(1).uppercase(), color = WaColors.TextPrimary)
+                                }
+                                Spacer(Modifier.width(12.dp))
                                 Text(st.senderName, color = WaColors.TextPrimary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                 Text(
                                     SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(st.timestamp)),

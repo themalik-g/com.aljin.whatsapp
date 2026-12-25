@@ -5,6 +5,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,6 +35,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import com.aljin.whatsapp.data.db.ChatEntity
 import com.aljin.whatsapp.data.db.MessageEntity
 import com.aljin.whatsapp.ui.theme.WaColors
@@ -63,9 +73,20 @@ fun ChatDetailScreen(
         if (uri != null) onSendMedia(uri, "document")
     }
 
+    var showAttach by remember { mutableStateOf(false) }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onSendMedia(uri, "video")
+    }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onSendMedia(uri, "audio")
+    }
+
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+            // don't pull the reader away from older messages
+            val seen = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            if (seen < 0) listState.scrollToItem(messages.lastIndex)
+            else if (seen >= messages.lastIndex - 3 || messages.last().fromMe) listState.animateScrollToItem(messages.lastIndex)
             if ((chat?.unreadCount ?: 0) > 0 || messages.lastOrNull()?.fromMe == false) {
                 onMarkRead(messages)
             }
@@ -76,7 +97,7 @@ fun ChatDetailScreen(
         containerColor = WaColors.Bg,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaColors.Surface),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = WaColors.Bg),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = WaColors.TextPrimary)
@@ -115,15 +136,6 @@ fun ChatDetailScreen(
                             )
                         }
                     }
-                },
-                actions = {
-                    IconButton(onClick = { showCommandBar = !showCommandBar }) {
-                        Icon(
-                            Icons.Default.AutoAwesome,
-                            contentDescription = "Al-Jin Commands",
-                            tint = if (showCommandBar) WaColors.Emerald else WaColors.TextPrimary
-                        )
-                    }
                 }
             )
         }
@@ -132,17 +144,41 @@ fun ChatDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
         ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .drawBehind {
+                        val step = 44.dp.toPx()
+                        var y = step / 2
+                        var row = 0
+                        while (y < size.height) {
+                            var x = if (row % 2 == 0) step / 2 else step
+                            while (x < size.width) {
+                                drawCircle(Color.White.copy(alpha = 0.035f), 3.dp.toPx(), Offset(x, y))
+                                x += step
+                            }
+                            y += step
+                            row++
+                        }
+                    }
                     .padding(horizontal = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(vertical = 10.dp)
             ) {
-                items(messages, key = { it.id }) { msg ->
+                itemsIndexed(messages, key = { _, m -> m.id }) { i, msg ->
+                    val label = dayLabel(msg.timestamp)
+                    if (i == 0 || dayLabel(messages[i - 1].timestamp) != label) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                            Surface(color = WaColors.BubbleIn, shape = RoundedCornerShape(8.dp)) {
+                                Text(label, color = WaColors.TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                            }
+                        }
+                    }
                     MessageBubble(
                         msg = msg,
                         isGroup = jid.endsWith("@g.us"),
@@ -219,8 +255,8 @@ fun ChatDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 8.dp)
                     ) {
-                        IconButton(onClick = { imagePicker.launch("image/*") }) {
-                            Icon(Icons.Default.Image, contentDescription = "Send Image", tint = WaColors.TextSecondary)
+                        IconButton(onClick = { showCommandBar = !showCommandBar }) {
+                            Text("🧞", fontSize = 22.sp)
                         }
                         TextField(
                             value = inputText,
@@ -237,8 +273,11 @@ fun ChatDetailScreen(
                             ),
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(onClick = { filePicker.launch("*/*") }) {
-                            Icon(Icons.Default.AttachFile, contentDescription = "Attach", tint = WaColors.TextSecondary)
+                        IconButton(onClick = { showAttach = true }) {
+                            Icon(Icons.Default.AttachFile, contentDescription = "Attach file", tint = WaColors.TextSecondary)
+                        }
+                        IconButton(onClick = { imagePicker.launch("image/*") }) {
+                            Icon(Icons.Default.PhotoCamera, contentDescription = "Send image", tint = WaColors.TextSecondary)
                         }
                     }
                 }
@@ -256,6 +295,27 @@ fun ChatDetailScreen(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+                }
+            }
+        }
+    }
+
+    if (showAttach) {
+        ModalBottomSheet(onDismissRequest = { showAttach = false }, containerColor = WaColors.BubbleIn) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 32.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf(
+                    Triple("Document", Icons.Default.Description, Color(0xFF7F66FF)) to { filePicker.launch("*/*") },
+                    Triple("Gallery", Icons.Default.Image, Color(0xFF007BFC)) to { imagePicker.launch("image/*") },
+                    Triple("Video", Icons.Default.Videocam, Color(0xFFFF2E74)) to { videoPicker.launch("video/*") },
+                    Triple("Audio", Icons.Default.Headphones, Color(0xFFFF7A00)) to { audioPicker.launch("audio/*") }
+                ).forEach { (item, pick) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { showAttach = false; pick() }) {
+                        Box(Modifier.size(56.dp).clip(CircleShape).background(item.third), contentAlignment = Alignment.Center) {
+                            Icon(item.second, null, tint = Color.White)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(item.first, fontSize = 12.sp, color = WaColors.TextSecondary)
+                    }
                 }
             }
         }
@@ -285,6 +345,7 @@ fun ChatDetailScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
     msg: MessageEntity,
@@ -293,11 +354,12 @@ private fun MessageBubble(
     onLoadMedia: () -> Unit,
     onPreviewImage: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val bg = if (msg.fromMe) WaColors.BubbleOut else WaColors.BubbleIn
     val shape = if (msg.fromMe) {
-        RoundedCornerShape(topStart = 14.dp, topEnd = 4.dp, bottomStart = 14.dp, bottomEnd = 14.dp)
+        RoundedCornerShape(topStart = 12.dp, topEnd = 0.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
     } else {
-        RoundedCornerShape(topStart = 4.dp, topEnd = 14.dp, bottomStart = 14.dp, bottomEnd = 14.dp)
+        RoundedCornerShape(topStart = 0.dp, topEnd = 12.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
     }
 
     Row(
@@ -309,7 +371,7 @@ private fun MessageBubble(
             shape = shape,
             modifier = Modifier
                 .widthIn(min = 90.dp, max = 300.dp)
-                .clickable(onClick = onReply)
+                .combinedClickable(onClick = {}, onLongClick = onReply)
         ) {
             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
                 if (isGroup && !msg.fromMe) {
@@ -373,7 +435,10 @@ private fun MessageBubble(
                         )
                     } else if (msg.rawMediaJson != null) {
                         OutlinedButton(
-                            onClick = onLoadMedia,
+                            onClick = {
+                                val path = msg.localMediaPath
+                                if (path == null) onLoadMedia() else openFile(context, path, msg.mimetype)
+                            },
                             modifier = Modifier.padding(vertical = 4.dp)
                         ) {
                             Icon(
@@ -389,7 +454,7 @@ private fun MessageBubble(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                if (msg.localMediaPath != null) "Saved (${msg.mediaType})"
+                                if (msg.localMediaPath != null) "Open ${msg.mediaType}"
                                 else "Load ${msg.mediaType}",
                                 fontSize = 12.sp
                             )
@@ -432,4 +497,25 @@ private fun MessageBubble(
 
 private fun formatMsgTime(ms: Long): String {
     return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+}
+
+private fun dayLabel(ms: Long): String {
+    val day = SimpleDateFormat("yyyyMMdd", Locale.US)
+    return when (day.format(Date(ms))) {
+        day.format(Date()) -> "Today"
+        day.format(Date(System.currentTimeMillis() - 86_400_000L)) -> "Yesterday"
+        else -> SimpleDateFormat("d MMMM yyyy", Locale.getDefault()).format(Date(ms))
+    }
+}
+
+private fun openFile(context: Context, path: String, mime: String?) {
+    try {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(path))
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime ?: "*/*")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        )
+    } catch (e: Exception) {
+        Toast.makeText(context, "No app can open this file", Toast.LENGTH_SHORT).show()
+    }
 }

@@ -59,20 +59,16 @@ fun LinkDeviceScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(WaColors.Bg)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(12.dp))
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.Chat,
-            contentDescription = null,
-            tint = WaColors.Emerald,
-            modifier = Modifier.size(56.dp)
-        )
+        Text("🧞", fontSize = 56.sp)
         Spacer(Modifier.height(10.dp))
         Text(
-            "Al-Jin WhatsApp",
+            "Jin 🧞",
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
             color = WaColors.TextPrimary

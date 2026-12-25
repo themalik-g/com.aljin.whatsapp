@@ -300,7 +300,16 @@ class BotBridgeClient(
                 status = if (fromMe) 1 else 2,
                 isViewOnce = m.optBoolean("viewOnce", false)
             )
-            msgs.add(entity)
+            val old = db.messageDao().getById(id)
+            msgs.add(if (old == null) entity else entity.copy(
+                text = if (old.isDeleted || old.text.endsWith("(edited)")) old.text else entity.text,
+                localMediaPath = old.localMediaPath,
+                rawMediaJson = entity.rawMediaJson ?: old.rawMediaJson,
+                status = maxOf(old.status, entity.status),
+                isDeleted = old.isDeleted,
+                isRecoveredByGhost = old.isRecoveredByGhost,
+                isViewOnceRevealed = old.isViewOnceRevealed
+            ))
 
             val existingChat = db.chatDao().getChat(chatJid)
             val preview = text.ifBlank {
@@ -313,6 +322,13 @@ class BotBridgeClient(
                     else -> ""
                 }
             }
+            // a redelivered message must not raise the unread badge again
+            val unread = if (!fromMe && incrementUnread && old == null) 1 else 0
+            // replace a bare number with the sender's name once known
+            if (existingChat != null && !fromMe && !existingChat.isGroup &&
+                existingChat.name == chatJid.substringBefore("@") && senderName.isNotBlank()) {
+                db.chatDao().upsertAll(listOf(existingChat.copy(name = senderName)))
+            }
             if (existingChat == null) {
                 db.chatDao().upsertAll(
                     listOf(
@@ -322,7 +338,7 @@ class BotBridgeClient(
                             isGroup = chatJid.endsWith("@g.us"),
                             lastMessagePreview = preview,
                             lastMessageTime = ts,
-                            unreadCount = if (!fromMe && incrementUnread) 1 else 0
+                            unreadCount = unread
                         )
                     )
                 )
@@ -331,7 +347,7 @@ class BotBridgeClient(
                     jid = chatJid,
                     preview = preview,
                     ts = ts,
-                    unreadDelta = if (!fromMe && incrementUnread) 1 else 0
+                    unreadDelta = unread
                 )
             }
         }

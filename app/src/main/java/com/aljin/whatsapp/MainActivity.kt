@@ -4,6 +4,12 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.ui.unit.sp
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -82,8 +88,9 @@ private fun AlJinMainRoot(
     val statuses by viewModel.statuses.collectAsStateWithLifecycle()
     val notice by viewModel.uiNotice.collectAsStateWithLifecycle()
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0=Chats, 1=Updates, 2=Bot, 3=Shell
-    var activeChatJid by remember { mutableStateOf<String?>(null) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=Chats, 1=Updates, 2=Groups, 3=Jin
+    var showShell by rememberSaveable { mutableStateOf(false) }
+    var activeChatJid by rememberSaveable { mutableStateOf<String?>(null) }
     var showBatteryPrompt by remember { mutableStateOf(!batteryIgnored) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -94,7 +101,15 @@ private fun AlJinMainRoot(
         }
     }
 
-    if (activeChatJid != null) {
+    BackHandler(enabled = activeChatJid != null || showShell || selectedTab != 0) {
+        when {
+            showShell -> showShell = false
+            activeChatJid != null -> activeChatJid = null
+            else -> selectedTab = 0
+        }
+    }
+
+    if (activeChatJid != null && !showShell) {
         val jid = activeChatJid!!
         val messages by viewModel.messagesFor(jid).collectAsStateWithLifecycle(initialValue = emptyList())
         val chat = chats.firstOrNull { it.jid == jid }
@@ -110,62 +125,54 @@ private fun AlJinMainRoot(
             onMarkRead = { msgs -> viewModel.markRead(jid, msgs) }
         )
     } else {
+        val navColors = NavigationBarItemDefaults.colors(
+            selectedIconColor = WaColors.TextPrimary,
+            selectedTextColor = WaColors.TextPrimary,
+            unselectedIconColor = WaColors.TextSecondary,
+            unselectedTextColor = WaColors.TextSecondary,
+            indicatorColor = WaColors.EmeraldDark
+        )
         Scaffold(
             containerColor = WaColors.Bg,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                NavigationBar(containerColor = WaColors.Surface) {
+                if (!showShell) NavigationBar(containerColor = WaColors.Bg) {
                     NavigationBarItem(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         icon = { Icon(Icons.AutoMirrored.Filled.Chat, null) },
                         label = { Text("Chats") },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = WaColors.Emerald,
-                            selectedTextColor = WaColors.Emerald,
-                            indicatorColor = WaColors.Emerald.copy(alpha = 0.2f)
-                        )
+                        colors = navColors
                     )
                     NavigationBarItem(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                         icon = { Icon(Icons.Default.Update, null) },
                         label = { Text("Updates") },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = WaColors.Emerald,
-                            selectedTextColor = WaColors.Emerald,
-                            indicatorColor = WaColors.Emerald.copy(alpha = 0.2f)
-                        )
+                        colors = navColors
                     )
                     NavigationBarItem(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        icon = { Icon(Icons.Default.SmartToy, null) },
-                        label = { Text("Bot") },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = WaColors.Emerald,
-                            selectedTextColor = WaColors.Emerald,
-                            indicatorColor = WaColors.Emerald.copy(alpha = 0.2f)
-                        )
+                        icon = { Icon(Icons.Default.Groups, null) },
+                        label = { Text("Groups") },
+                        colors = navColors
                     )
                     NavigationBarItem(
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 },
-                        icon = { Icon(Icons.Default.Terminal, null) },
-                        label = { Text("Shell") },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = WaColors.Emerald,
-                            selectedTextColor = WaColors.Emerald,
-                            indicatorColor = WaColors.Emerald.copy(alpha = 0.2f)
-                        )
+                        icon = { Text("🧞", fontSize = 20.sp) },
+                        label = { Text("Jin") },
+                        colors = navColors
                     )
                 }
             }
         ) { padding ->
-            Box(modifier = Modifier.padding(padding)) {
-                when (selectedTab) {
-                    0 -> {
-                        if (bridgeState.connection != "open" && chats.isEmpty()) {
+            Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
+                when (if (showShell) 4 else selectedTab) {
+                    0, 2 -> {
+                        if (selectedTab == 0 && bridgeState.connection != "open" && chats.isEmpty()) {
                             LinkDeviceScreen(
                                 bridgeState = bridgeState,
                                 shizukuState = shizukuState,
@@ -175,11 +182,12 @@ private fun AlJinMainRoot(
                                 onRestoreSessionId = viewModel::restoreSessionId,
                                 onForceBattery = onForceBattery,
                                 onRequestShizuku = viewModel::requestShizukuPermission,
-                                onOpenShell = { selectedTab = 3 }
+                                onOpenShell = { showShell = true }
                             )
                         } else {
                             ChatsScreen(
                                 chats = chats,
+                                groupsOnly = selectedTab == 2,
                                 bridgeState = bridgeState,
                                 batteryIgnored = batteryIgnored,
                                 onOpenChat = { jid -> activeChatJid = jid },
@@ -187,7 +195,7 @@ private fun AlJinMainRoot(
                                     viewModel.openNewChat(input) { jid -> activeChatJid = jid }
                                 },
                                 onForceBattery = onForceBattery,
-                                onOpenShell = { selectedTab = 3 }
+                                onOpenShell = { showShell = true }
                             )
                         }
                     }
@@ -199,7 +207,7 @@ private fun AlJinMainRoot(
                         },
                         onDownloadStatus = viewModel::downloadStatusMedia
                     )
-                    2 -> BotControlScreen(
+                    3 -> BotControlScreen(
                         bridgeState = bridgeState,
                         shizukuState = shizukuState,
                         batteryIgnored = batteryIgnored,
@@ -213,7 +221,8 @@ private fun AlJinMainRoot(
                         onRestartBot = viewModel::restartBot,
                         onLogout = viewModel::logoutWhatsApp
                     )
-                    3 -> TerminalScreen(
+                    4 -> TerminalScreen(
+                        onBack = { showShell = false },
                         botLogs = botLogs,
                         shellOutput = shellOutput,
                         botRunning = botRunning,
