@@ -1,0 +1,6 @@
+.gradle/
+.cxx/
+build/
+app/build/
+node_modules/
+*.apk
