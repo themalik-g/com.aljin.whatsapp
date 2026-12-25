@@ -1,0 +1,41 @@
+# Build outputs & caches
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+bin/
+gen/
+out/
+build/
+app/build/
+.gradle/
+app/.cxx/
+.externalNativeBuild/
+captures/
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+local.properties
+.navigation/
+.DS_Store
+Thumbs.db
+
+# Downloaded prebuilt binary payloads (auto-fetched from jin-resources by Gradle)
+app/src/main/jniLibs/arm64-v8a/*.so
+app/src/main/jniLibs/.aljin-runtime-stamp
+app/src/main/assets/bot_bundle.tgz
+app/src/main/assets/.aljin-bot-bundle-stamp
+
+# Node / bot staging artifacts
+bot-src/node_modules/
+bot-src/.env
+bot-src/state/*
+!bot-src/state/empty
+
+# Keystores & local secrets
+*.jks
+*.keystore
+keystore.properties
+google-services.json

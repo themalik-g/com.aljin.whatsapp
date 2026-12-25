@@ -1,0 +1,3 @@
+-keep class com.aljin.whatsapp.shizuku.ShizukuUserService { *; }
+-keep class com.aljin.whatsapp.shizuku.IUserService** { *; }
+-keep class rikka.shizuku.** { *; }
